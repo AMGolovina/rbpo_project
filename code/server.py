@@ -4,8 +4,8 @@ from contextlib import asynccontextmanager
 from typing import Literal
 from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
-import database
-from security import current_user, check_access
+import code.database as database
+from code.security import current_user, check_access
 
 
 class Item(BaseModel):

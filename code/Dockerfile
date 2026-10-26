@@ -1,5 +1,4 @@
 #делал участник M1
-
 FROM python:3.12-slim
 WORKDIR /app
 COPY requirements.txt .
