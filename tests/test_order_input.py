@@ -24,10 +24,11 @@ class OrderInputTests(unittest.TestCase):
         cls.addClassCleanup(temp.cleanup)
         cls.database = Path(temp.name) / 'orders.sqlite3'
         cls.token = 's06-test-client-a'
+        cls.employee_token = 's07-test-employee'
         tokens = {
             'CLIENT_A_TOKEN': cls.token,
             'CLIENT_B_TOKEN': 's06-test-client-b',
-            'EMPLOYEE_TOKEN': 's06-test-employee',
+            'EMPLOYEE_TOKEN': cls.employee_token,
             'DATABASE': str(cls.database),
         }
         environment = patch.dict(os.environ, tokens)
@@ -57,13 +58,13 @@ class OrderInputTests(unittest.TestCase):
         raise RuntimeError('Order API did not become ready')
 
     @classmethod
-    def request(cls, path, body=None):
-        headers = {'Authorization': f'Bearer {cls.token}'}
+    def request(cls, path, body=None, *, method=None, token=None):
+        headers = {'Authorization': f'Bearer {cls.token if token is None else token}'}
         data = None
         if body is not None:
             headers['Content-Type'] = 'application/json'
             data = json.dumps(body).encode()
-        request = Request(cls.url + path, data=data, headers=headers)
+        request = Request(cls.url + path, data=data, headers=headers, method=method)
         try:
             response = urlopen(request, timeout=2)
         except HTTPError as error:
@@ -113,3 +114,25 @@ class OrderInputTests(unittest.TestCase):
         orders, items = self.snapshot()
         self.assertEqual(orders, before_orders + [(order['id'], 'client-a', 'created', 20000)])
         self.assertEqual(items, before_items + [(order['id'], 1, 2, 10000)])
+
+    def test_only_employee_can_accept_and_complete_order(self):
+        order = self.create_valid_order()
+        order_path = f"/orders/{order['id']}"
+        self.assertEqual(order['status'], 'created')
+
+        for action, next_status in [('accept', 'accepted'), ('complete', 'completed')]:
+            with self.subTest(action=action):
+                path = f'{order_path}/{action}'
+                before = self.snapshot()
+
+                status, _ = self.request(path, method='POST')
+                self.assertEqual(status, 403)
+                self.assertEqual(self.snapshot(), before)
+
+                expected_order = {**order, 'status': next_status}
+                self.assertEqual(
+                    self.request(path, method='POST', token=self.employee_token),
+                    (200, expected_order),
+                )
+                self.assertEqual(self.request(order_path), (200, expected_order))
+                order = expected_order
