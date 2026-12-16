@@ -6,7 +6,7 @@
 
 | Участник | Часть кода | Конкретные обязанности |
 | --- | --- | --- |
-| M1 | [server.py](../code/server.py), [Dockerfile](../code/Dockerfile), [compose.yaml](../code/compose.yaml), [test_order_input.py](../tests/test_order_input.py) | Маршруты HTTP API, проверка JSON, типов и количества, запуск приложения и Docker. Исправление импортов `database` и `security` для запуска `server:app`. Интеграционные тесты создания и чтения заказа, отказа при недопустимых позициях и проверки содержимого SQLite после отказа ([S06](S06.md)). Тест отказа клиенту и успешного приёма и завершения заказа сотрудником ([S07](S07.md)). |
+| M1 | [server.py](../code/server.py), [Dockerfile](../code/Dockerfile), [compose.yaml](../code/compose.yaml), [test_order_input.py](../tests/test_order_input.py), [verification.yml](../.github/workflows/verification.yml) | Маршруты HTTP API, проверка JSON, типов и количества, запуск приложения и Docker. Исправление импортов `database` и `security` для запуска `server:app`. Интеграционные тесты создания и чтения заказа, отказа при недопустимых позициях и проверки содержимого SQLite после отказа ([S06](S06.md)). Тест отказа клиенту и успешного приёма и завершения заказа сотрудником ([S07](S07.md)). Настройка сборки и тестов в GitHub Actions, закрепление версий и проверка готовности Compose-стенда ([S08](S08.md)). |
 | M2 | [database.py](../code/database.py) | Таблицы и начальный каталог SQLite; создание заказа и расчёт суммы в транзакции; переходы состояния без повторной обработки |
 | M3 | [security.py](../code/security.py) | Личность и роль по bearer-токену; отказ гостю; проверка владельца заказа и запрет чтения чужих данных |
 

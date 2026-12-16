@@ -7,20 +7,27 @@
 Из корня репозитория при установленном Docker Compose:
 
 ```sh
-docker compose -f code/compose.yaml up --build
+docker compose -f code/compose.yaml up --build --wait --wait-timeout 30
 ```
 
-Запрос `curl http://127.0.0.1:8000/health` должен вернуть `200 OK` и `{"status":"ok"}`.
+Compose дождётся готовности API. Запрос `curl -f http://127.0.0.1:8000/health` должен вернуть `{"status":"ok"}`. Если порт `8000` занят, добавь `ORDERS_PORT=18080` перед командой запуска и используй порт `18080` в запросах. Стенд привязан к `127.0.0.1`; токены по умолчанию предназначены для локальной демонстрации.
+
+Остановить стенд можно командой `docker compose -f code/compose.yaml down`.
 
 ## Автоматические тесты
 
-Из корня репозитория при установленных [зависимостях](code/requirements.txt):
+Сборка образа и запуск тестов из корня репозитория с Docker:
 
 ```sh
-PYTHONPATH=code python3 -B -m unittest discover -s tests -p test_order_input.py -v
+docker build -t rbpo-orders:check ./code
+docker run --rm --network none \
+  --mount "type=bind,source=${PWD}/tests,target=/tests,readonly" \
+  rbpo-orders:check python -B -m unittest discover -s /tests -v
 ```
 
 Тесты сами запускают API на свободном локальном порту и используют временную SQLite. Проверяются создание и чтение заказа, отклонение некорректных позиций и право сотрудника принимать и завершать заказы.
+
+В [GitHub Actions](.github/workflows/verification.yml) выполняются те же сборка и тесты. В разделе **Actions** запуск **Build and test Orders API** сохраняет артефакт `orders-verification` с хешем проверенного коммита, логом сборки и выводом тестов.
 
 ## `code/` — код приложения и настройки запуска
 
@@ -29,7 +36,7 @@ PYTHONPATH=code python3 -B -m unittest discover -s tests -p test_order_input.py 
 | [server.py](code/server.py) | Маршруты API: проверка работоспособности, каталог, создание и просмотр заказов, изменение их состояния. Проверка входных данных и прав на операции. |
 | [database.py](code/database.py) | Работа с SQLite: создание таблиц и начального каталога, чтение и запись заказов, расчёт суммы, транзакции и допустимые переходы состояний. |
 | [security.py](code/security.py) | Аутентификация по Bearer-токенам из переменных окружения, определение роли и проверка владельца заказа. |
-| [requirements.txt](code/requirements.txt) | Зависимости Python: FastAPI и Uvicorn с закреплёнными версиями. |
+| [requirements.txt](code/requirements.txt) | Закреплённые версии FastAPI, Uvicorn и их транзитивных зависимостей. |
 | [Dockerfile](code/Dockerfile) | Сборка образа приложения на Python 3.12 и запуск через Uvicorn. |
 | [compose.yaml](code/compose.yaml) | Запуск через Docker Compose: порт API, токены пользователей и том для хранения базы данных. |
 
@@ -47,3 +54,4 @@ PYTHONPATH=code python3 -B -m unittest discover -s tests -p test_order_input.py 
 | [AI_USAGE.md](docs/AI_USAGE.md) | Сведения об использовании генеративного ИИ в проекте. |
 | [S06.md](docs/S06.md) | Свидетельство M1 о проверке недопустимых позиций заказа по SR-08. |
 | [S07.md](docs/S07.md) | Свидетельство M1 о проверке прав на принятие и завершение заказа по SR-03. |
+| [S08.md](docs/S08.md) | Результаты сборки, тестов и запуска стенда для S08. |
