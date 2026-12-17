@@ -6,9 +6,9 @@ services:
     ports:
       - "127.0.0.1:${ORDERS_PORT:-8000}:8000"
     environment:
-      CLIENT_A_TOKEN: ${CLIENT_A_TOKEN:-demo-client-a}
-      CLIENT_B_TOKEN: ${CLIENT_B_TOKEN:-demo-client-b}
-      EMPLOYEE_TOKEN: ${EMPLOYEE_TOKEN:-demo-employee}
+      CLIENT_A_TOKEN: ${CLIENT_A_TOKEN:?Set a random CLIENT_A_TOKEN}
+      CLIENT_B_TOKEN: ${CLIENT_B_TOKEN:?Set a random CLIENT_B_TOKEN}
+      EMPLOYEE_TOKEN: ${EMPLOYEE_TOKEN:?Set a random EMPLOYEE_TOKEN}
     volumes:
       - orders-data:/data
 volumes:

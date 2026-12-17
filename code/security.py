@@ -11,8 +11,8 @@ for variable, user_id, role in [('CLIENT_A_TOKEN', 'client-a', 'client'),
                                ('CLIENT_B_TOKEN', 'client-b', 'client'),
                                ('EMPLOYEE_TOKEN', 'employee', 'employee')]:
     token = os.getenv(variable)
-    if not token or token in USERS:
-        raise RuntimeError('Set three distinct nonempty tokens in environment')
+    if not token or len(token) < 32 or not token.isascii() or any(c.isspace() for c in token) or token in USERS:
+        raise RuntimeError('Set three distinct ASCII tokens of at least 32 characters without whitespace')
     USERS[token] = {'id': user_id, 'role': role}
 
 

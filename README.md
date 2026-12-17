@@ -6,11 +6,14 @@
 
 Из корня репозитория при установленном Docker Compose:
 
-```sh
+```powershell
+$env:CLIENT_A_TOKEN = python -c "import secrets; print(secrets.token_urlsafe(32))"
+$env:CLIENT_B_TOKEN = python -c "import secrets; print(secrets.token_urlsafe(32))"
+$env:EMPLOYEE_TOKEN = python -c "import secrets; print(secrets.token_urlsafe(32))"
 docker compose -f code/compose.yaml up --build --wait --wait-timeout 30
 ```
 
-Compose дождётся готовности API. Запрос `curl -f http://127.0.0.1:8000/health` должен вернуть `{"status":"ok"}`. Если порт `8000` занят, добавь `ORDERS_PORT=18080` перед командой запуска и используй порт `18080` в запросах. Стенд привязан к `127.0.0.1`; токены по умолчанию предназначены для локальной демонстрации.
+Нужен Python на компьютере только для генерации трёх случайных токенов. Compose дождётся готовности API. Запрос `curl.exe -f http://127.0.0.1:8000/health` должен вернуть `{"status":"ok"}`. Если порт `8000` занят, перед запуском задайте `$env:ORDERS_PORT = '18080'`. Стенд привязан к `127.0.0.1`. Токенов по умолчанию нет; отсутствие, совпадение или длина менее 32 символов блокируют запуск. Для запросов используйте `Authorization: Bearer <соответствующий токен>`; токены не коммитьте.
 
 Остановить стенд можно командой `docker compose -f code/compose.yaml down`.
 
@@ -27,7 +30,15 @@ docker run --rm --network none \
 
 Тесты сами запускают API на свободном локальном порту и используют временную SQLite. Проверяются создание и чтение заказа, отклонение некорректных позиций и право сотрудника принимать и завершать заказы.
 
-В [GitHub Actions](.github/workflows/verification.yml) выполняются те же сборка и тесты. В разделе **Actions** запуск **Build and test Orders API** сохраняет артефакт `orders-verification` с хешем проверенного коммита, логом сборки и выводом тестов.
+В [GitHub Actions](.github/workflows/verification.yml) выполняются сборка и 12 интеграционных тестов. Артефакт `orders-verification` сохраняет commit, лог сборки и результаты тестов. Команды SAST и поиска секретов приведены в [S9](docs/S9.md).
+
+## `sast-secrets/` — статический анализ кода и поиск секретов
+
+| Файл | Содержание |
+| --- | --- |
+| [sast-secrets.md](sast-secrets/sast-secrets.md) | Область проверки Semgrep и Gitleaks, разбор находок, принятые решения и результаты повторного анализа. |
+| [sast-rules.yml](sast-secrets/sast-rules.yml) | Правила Semgrep для проверки SQL-вызовов, токенов по умолчанию и потенциально опасных операций. |
+| [sast-secrets.zip](sast-secrets/sast-secrets.zip) | Первичные отчёты статического анализа, поиска секретов и тестов до и после исправлений. |
 
 ## `code/` — код приложения и настройки запуска
 
@@ -55,3 +66,4 @@ docker run --rm --network none \
 | [S06.md](docs/S06.md) | Свидетельство M1 о проверке недопустимых позиций заказа по SR-08. |
 | [S07.md](docs/S07.md) | Свидетельство M1 о проверке прав на принятие и завершение заказа по SR-03. |
 | [S08.md](docs/S08.md) | Результаты сборки, тестов и запуска стенда для S08. |
+| [S9.md](docs/S9.md) | Статический анализ, поиск секретов и исправление конфигурации токенов. |

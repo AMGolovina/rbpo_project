@@ -2,12 +2,16 @@
 
 import json
 import os
+import secrets
+import subprocess
+import sys
 import socket
 import sqlite3
 import threading
 import time
 import unittest
 from contextlib import closing
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -23,11 +27,12 @@ class OrderInputTests(unittest.TestCase):
         temp = TemporaryDirectory()
         cls.addClassCleanup(temp.cleanup)
         cls.database = Path(temp.name) / 'orders.sqlite3'
-        cls.token = 's06-test-client-a'
-        cls.employee_token = 's07-test-employee'
+        cls.token = secrets.token_urlsafe(32)
+        cls.other_token = secrets.token_urlsafe(32)
+        cls.employee_token = secrets.token_urlsafe(32)
         tokens = {
             'CLIENT_A_TOKEN': cls.token,
-            'CLIENT_B_TOKEN': 's06-test-client-b',
+            'CLIENT_B_TOKEN': cls.other_token,
             'EMPLOYEE_TOKEN': cls.employee_token,
             'DATABASE': str(cls.database),
         }
@@ -136,3 +141,115 @@ class OrderInputTests(unittest.TestCase):
                 )
                 self.assertEqual(self.request(order_path), (200, expected_order))
                 order = expected_order
+
+    def test_guest_and_unknown_token_cannot_access_orders(self):
+        order = self.create_valid_order()
+        before = self.snapshot()
+        for token in ('', secrets.token_urlsafe(32)):
+            for path, body, method in [
+                ('/orders', None, 'GET'),
+                (f"/orders/{order['id']}", None, 'GET'),
+                ('/orders', {'items': [{'product_id': 1, 'quantity': 1}]}, 'POST'),
+                *[(f"/orders/{order['id']}/{action}", None, 'POST')
+                  for action in ('accept', 'complete', 'cancel')],
+            ]:
+                with self.subTest(path=path, authenticated=bool(token)):
+                    self.assertEqual(self.request(path, body, method=method, token=token)[0], 401)
+                    self.assertEqual(self.snapshot(), before)
+        self.assertEqual(self.request('/catalog', token='')[0], 200)
+
+    def test_foreign_order_cannot_be_read_listed_or_cancelled(self):
+        order = self.create_valid_order()
+        before = self.snapshot()
+        path = f"/orders/{order['id']}"
+        self.assertEqual(self.request(path, token=self.other_token)[0], 404)
+        status, listed = self.request('/orders', token=self.other_token)
+        self.assertEqual(status, 200)
+        self.assertNotIn(order['id'], [value['id'] for value in listed])
+        self.assertEqual(self.request(path + '/cancel', method='POST', token=self.other_token)[0], 404)
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(self.request(path), (200, order))
+
+    def test_owner_price_and_sql_payload_are_rejected(self):
+        before = self.snapshot()
+        valid = {'items': [{'product_id': 1, 'quantity': 1}]}
+        for body in (valid | {'owner': 'client-b'}, valid | {'total': 1},
+                     {'items': [{'product_id': 1, 'quantity': 1, 'price': 1}]},
+                     {'items': [{'product_id': '1 OR 1=1', 'quantity': 1}]}):
+            with self.subTest(body=body):
+                self.assertEqual(self.request('/orders', body)[0], 422)
+                self.assertEqual(self.snapshot(), before)
+
+    def test_client_cancellation_depends_on_owner_and_state(self):
+        created = self.create_valid_order()
+        path = f"/orders/{created['id']}"
+        self.assertEqual(self.request(path + '/cancel', method='POST')[1]['status'], 'cancelled')
+        before = self.snapshot()
+        self.assertEqual(self.request(path + '/cancel', method='POST')[0], 409)
+        self.assertEqual(self.snapshot(), before)
+        accepted = self.create_valid_order()
+        path = f"/orders/{accepted['id']}"
+        self.assertEqual(self.request(path + '/accept', method='POST', token=self.employee_token)[0], 200)
+        before = self.snapshot()
+        self.assertEqual(self.request(path + '/cancel', method='POST')[0], 409)
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(self.request(path + '/cancel', method='POST', token=self.employee_token)[1]['status'], 'cancelled')
+
+    def test_parallel_accept_and_terminal_state_are_guarded(self):
+        order = self.create_valid_order()
+        path = f"/orders/{order['id']}"
+        before = self.snapshot()
+        self.assertEqual(self.request(path + '/complete', method='POST', token=self.employee_token)[0], 409)
+        self.assertEqual(self.snapshot(), before)
+        barrier = threading.Barrier(2)
+
+        def accept():
+            barrier.wait(timeout=2)
+            return self.request(path + '/accept', method='POST', token=self.employee_token)[0]
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            self.assertEqual(sorted(pool.map(lambda _: accept(), range(2))), [200, 409])
+        self.assertEqual(self.request(path + '/complete', method='POST', token=self.employee_token)[0], 200)
+        before = self.snapshot()
+        for action in ('accept', 'complete', 'cancel'):
+            self.assertEqual(self.request(path + '/' + action, method='POST', token=self.employee_token)[0], 409)
+            self.assertEqual(self.snapshot(), before)
+
+    def test_employee_cannot_create_order(self):
+        before = self.snapshot()
+        self.assertEqual(self.request('/orders', {'items': [{'product_id': 1, 'quantity': 1}]},
+                                      token=self.employee_token)[0], 403)
+        self.assertEqual(self.snapshot(), before)
+
+
+class SecurityConfigurationTests(unittest.TestCase):
+    """M3: import authentication in a fresh process for every configuration."""
+
+    def load_security(self, tokens):
+        env = os.environ.copy()
+        for name in ('CLIENT_A_TOKEN', 'CLIENT_B_TOKEN', 'EMPLOYEE_TOKEN'):
+            env.pop(name, None)
+        env.update(tokens)
+        return subprocess.run([sys.executable, '-B', '-c', 'import security'],
+                              env=env, capture_output=True)
+
+    def tokens(self):
+        return {name: secrets.token_urlsafe(32) for name in
+                ('CLIENT_A_TOKEN', 'CLIENT_B_TOKEN', 'EMPLOYEE_TOKEN')}
+
+    def test_missing_and_duplicate_tokens_fail_closed(self):
+        self.assertNotEqual(self.load_security({}).returncode, 0)
+        tokens = self.tokens()
+        tokens['EMPLOYEE_TOKEN'] = tokens['CLIENT_A_TOKEN']
+        self.assertNotEqual(self.load_security(tokens).returncode, 0)
+
+    def test_short_tokens_fail_closed(self):
+        tokens = self.tokens()
+        for invalid in ('demo-employee', 'a' * 31, 'a' * 31 + ' ', '\u044f' * 32):
+            with self.subTest(case=repr(invalid)):
+                tokens['EMPLOYEE_TOKEN'] = invalid
+                self.assertNotEqual(self.load_security(tokens).returncode, 0)
+
+    def test_distinct_random_tokens_allow_startup(self):
+        result = self.load_security(self.tokens())
+        self.assertEqual(result.returncode, 0, result.stderr.decode())

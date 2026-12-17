@@ -1,0 +1,48 @@
+# Local rules for the Orders API; deliberately includes SQL audit signals.
+rules:
+  - id: orders-compose-default-token
+    languages: [generic]
+    severity: ERROR
+    message: Known fallback authentication token; require an external secret.
+    paths:
+      include: [code/compose.yaml]
+    pattern-regex: '\$\{(?:CLIENT_A_TOKEN|CLIENT_B_TOKEN|EMPLOYEE_TOKEN):-([^}]+)\}'
+  - id: orders-sql-review
+    languages: [python]
+    severity: INFO
+    message: Review SQL construction and parameter binding; this is an audit signal.
+    pattern-either:
+      - pattern: $DB.execute(...)
+      - pattern: $DB.executemany(...)
+      - pattern: $DB.executescript(...)
+  - id: orders-formatted-sql
+    languages: [python]
+    severity: ERROR
+    message: Interpolated SQL needs parameter binding.
+    pattern-either:
+      - pattern: $DB.execute(f"...", ...)
+      - pattern: $DB.execute($SQL % $VALUE, ...)
+      - pattern: $DB.execute($SQL.format(...), ...)
+      - pattern: $DB.execute($SQL + $VALUE, ...)
+  - id: orders-shell-command
+    languages: [python]
+    severity: ERROR
+    message: Review shell execution with untrusted input.
+    pattern-either:
+      - pattern: os.system(...)
+      - pattern: subprocess.$CALL(..., shell=True, ...)
+  - id: orders-unsafe-deserialization
+    languages: [python]
+    severity: ERROR
+    message: Unsafe deserialization must not receive request data.
+    pattern-either:
+      - pattern: pickle.loads(...)
+      - pattern: pickle.load(...)
+      - pattern: yaml.unsafe_load(...)
+      - pattern: eval(...)
+      - pattern: exec(...)
+  - id: orders-disabled-tls-validation
+    languages: [python]
+    severity: ERROR
+    message: TLS certificate validation is disabled.
+    pattern: $CLIENT.$METHOD(..., verify=False, ...)
