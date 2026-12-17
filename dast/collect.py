@@ -107,18 +107,35 @@ def collect(args):
         if body is not None:
             headers['Content-Type'] = 'application/json'
             data = json.dumps(body).encode()
-        req = Request(f'http://127.0.0.1:{args.port}' + path, data=data,
-                      headers=headers, method=method)
-        try:
-            response = urlopen(req, timeout=10)
-        except HTTPError as error:
-            response = error
-        with response:
-            text = response.read().decode('utf-8', errors='replace')
-            entry = {'label': label, 'time_utc': now(), 'method': req.get_method(),
-                     'path': path, 'request_body': body, 'authenticated': bool(token),
-                     'status': response.status, 'expected_status': expected,
-                     'response_headers': dict(response.headers), 'response_body': text}
+        # Execute HTTP inside the healthy API container. Docker internal networks
+        # do not provide a portable host-published-port path on all runners.
+        request_spec = {'url': 'http://127.0.0.1:8000' + path,
+                        'method': method or ('POST' if data is not None else 'GET'),
+                        'headers': headers, 'body': body}
+        client = """import json,sys
+from urllib.request import Request,urlopen
+from urllib.error import HTTPError
+s=json.load(sys.stdin)
+data=None if s['body'] is None else json.dumps(s['body']).encode()
+try:
+    response=urlopen(Request(s['url'],data=data,headers=s['headers'],method=s['method']),timeout=10)
+except HTTPError as error:
+    response=error
+with response:
+    print(json.dumps({'status':response.status,'headers':dict(response.headers),'body':response.read().decode('utf-8',errors='replace')}))
+"""
+        result = subprocess.run(compose + ['exec', '-T', 'api', 'python', '-c', client],
+                                cwd=ROOT, env=env, input=json.dumps(request_spec).encode(),
+                                capture_output=True, timeout=30)
+        if result.returncode:
+            raise RuntimeError(label + ': HTTP client failed: ' + redact(result.stderr.decode('utf-8', errors='replace')))
+        observed = json.loads(result.stdout)
+        text = observed['body']
+        entry = {'label': label, 'time_utc': now(), 'method': request_spec['method'],
+                 'path': path, 'request_body': body, 'authenticated': bool(token),
+                 'transport': 'docker compose exec api; container loopback port 8000',
+                 'status': observed['status'], 'expected_status': expected,
+                 'response_headers': observed['headers'], 'response_body': text}
         manual.append(entry)
         (target / 'manual-http.json').write_text(redact(json.dumps(manual, ensure_ascii=False, indent=2)), encoding='utf-8')
         if entry['status'] != expected:
