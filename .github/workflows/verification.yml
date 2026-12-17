@@ -1,5 +1,5 @@
 # Участник M1
-name: Build and test Orders API
+name: Build, test and scan Orders API
 
 on:
   push:
@@ -24,6 +24,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Record the commit under test
         run: |
@@ -34,12 +35,9 @@ jobs:
         run: |
           docker build --progress=plain --tag rbpo-orders:ci ./code 2>&1 | tee verification/build.log
 
-      - name: Run integration tests in the image
+      - name: S9 and S11 - tests, SAST, secrets, SCA, SBOM and image scan
         run: |
-          docker run --rm --network none \
-            --mount "type=bind,source=${PWD}/tests,target=/tests,readonly" \
-            rbpo-orders:ci python -B -m unittest discover -s /tests -v \
-            2>&1 | tee verification/tests.log
+          python3 sca-sbom/scan.py --stage ci --image rbpo-orders:ci --pull
 
       - name: Upload verification results
         if: ${{ always() }}

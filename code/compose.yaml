@@ -9,6 +9,12 @@ services:
       CLIENT_A_TOKEN: ${CLIENT_A_TOKEN:?Set a random CLIENT_A_TOKEN}
       CLIENT_B_TOKEN: ${CLIENT_B_TOKEN:?Set a random CLIENT_B_TOKEN}
       EMPLOYEE_TOKEN: ${EMPLOYEE_TOKEN:?Set a random EMPLOYEE_TOKEN}
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
     volumes:
       - orders-data:/data
 volumes:

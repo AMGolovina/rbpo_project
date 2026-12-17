@@ -8,12 +8,10 @@
 
 ```powershell
 docker build -t rbpo-orders:check ./code
-docker run --rm --network none --mount "type=bind,source=${PWD},target=/src,readonly" --workdir /src semgrep/semgrep:1.175.0@sha256:b94b53d02fd4a022f9eac4e2af1380f5c3c4c21400e79d3336bdff1d1db5e796 semgrep scan --config sast-secrets/sast-rules.yml --metrics=off --disable-version-check --json code
-docker run --rm --network none --env GIT_CONFIG_COUNT=1 --env GIT_CONFIG_KEY_0=safe.directory --env GIT_CONFIG_VALUE_0=/src --mount "type=bind,source=${PWD},target=/src,readonly" zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f dir /src/code --redact=100 --report-format=json --report-path=-
-docker run --rm --network none --env GIT_CONFIG_COUNT=1 --env GIT_CONFIG_KEY_0=safe.directory --env GIT_CONFIG_VALUE_0=/src --mount "type=bind,source=${PWD},target=/src,readonly" zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f git /src --log-opts="--all --full-history" --redact=100 --report-format=json --report-path=-
+python sca-sbom/scan.py --stage local --image rbpo-orders:check --pull
 ```
 
-Команды выше повторяют SAST кода, поиск секретов в коде и доступной истории. Архив сохраняет также фактический более широкий прогон текущих файлов с исключением временных отчётов. Semgrep CE 1.175.0, шесть [локальных правил](sast-rules.yml), область `code/`: SQL, небезопасная десериализация, shell, отключение TLS и токены Compose. Это ограниченный набор, не полный аудит Python. Gitleaks 8.30.1 использует стандартные правила, маскировку `--redact=100`, текущие файлы и всю доступную историю `--all --full-history`; в CI `fetch-depth: 0`. Исключены только временные каталоги результатов `evidence/` и `verification/`, конфигурация записана прямо в команде `run-info.json`. Закрытые/удалённые недоступные ветки не проверены, короткий известный пароль может не обнаруживаться эвристикой.
+Один общий скрипт собирает S9 и S11. Вывод — локальная `verification/local/`, повторный запуск требует нового имени `--stage`. Semgrep CE 1.175.0, шесть [локальных правил](sast-rules.yml), область `code/`: SQL, небезопасная десериализация, shell, отключение TLS и токены Compose. Это ограниченный набор, не полный аудит Python. Gitleaks 8.30.1 использует стандартные правила, маскировку `--redact=100`, текущие файлы и всю доступную историю `--all --full-history`; в CI `fetch-depth: 0`. Исключены только временные каталоги результатов `evidence/` и `verification/`, конфигурация записана прямо в команде `run-info.json`. Закрытые/удалённые недоступные ветки не проверены, короткий известный пароль может не обнаруживаться эвристикой.
 
 ## Фактические результаты и реестр решений
 
