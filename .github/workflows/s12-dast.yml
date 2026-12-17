@@ -1,0 +1,51 @@
+name: S12 - Orders API DAST
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ek3]
+    paths:
+      - 'dast/**'
+      - 'code/**'
+      - 'tests/**'
+      - '.github/workflows/s12-dast.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: s12-dast-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  dast:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out the candidate
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Verify prerequisites
+        run: |
+          python3 --version
+          docker version
+          docker compose version
+          test -f dast/collect.py
+          test -f dast/compose.yaml
+
+      - name: Run isolated HTTP checks and passive ZAP plans
+        run: python3 dast/collect.py --stage ci
+
+      - name: Save results, including incomplete runs
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: s12-dast-${{ github.sha }}-${{ github.run_attempt }}
+          path: verification/s12/ci/
+          if-no-files-found: warn
+          retention-days: 90
