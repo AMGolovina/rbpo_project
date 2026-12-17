@@ -21,3 +21,11 @@
 - [S11](../sca-sbom/sca-sbom.md): SCA, SBOM, image scan, обновление зависимости и системного слоя, непривилегированный запуск и повторная проверка.
 
 Первичные результаты и команды находятся в этих двух папках; [тесты](../tests/test_order_input.py) и [CI](../.github/workflows/verification.yml) общие. M3 подтвердил человеческую проверку доработки 17.12.2026. Применение генеративного ИИ раскрыто в [AI_USAGE](AI_USAGE.md).
+
+## S12
+
+Изменения опубликованы от аккаунта `tangerine1839`: область и изолированный стенд, HTTP-проверки, четыре ZAP-плана, workflow, исправления передачи токена и сохранения отчётов, middleware nosniff и тест заголовков. Результаты до/после и ограничения — [S12](S12.md).
+
+Ссылки на изменения: [workflow](https://github.com/AMGolovina/rbpo_project/commit/f5c2770cabbe6af3853b5ff0c5a6e8982e0054eb), [сохранение отчётов](https://github.com/AMGolovina/rbpo_project/commit/cece985b3ef32f56eaa78798b9d8959b79be4c44), [middleware nosniff](https://github.com/AMGolovina/rbpo_project/commit/1d550b305f191267808ffb5edb5ca847e66125df), [тест заголовков](https://github.com/AMGolovina/rbpo_project/commit/ebe2003b358ee721417f7e08fd0e921a8cbffd12).
+
+Перед защитой участники добавляют соответствие аккаунта M1/M2/M3, свои конкретные действия и подтверждение личной проверки. Публикация коммита сама по себе не подтверждает самостоятельную проверку каждого участника.
