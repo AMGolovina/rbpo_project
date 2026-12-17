@@ -77,6 +77,32 @@ class OrderInputTests(unittest.TestCase):
         with response:
             return response.status, json.load(response)
 
+    def test_nosniff_header_on_success_and_error_responses(self):
+        cases = [
+            ('/health', None, None, 200),
+            ('/catalog', None, None, 200),
+            ('/orders', None, None, 401),
+            ('/missing-route', None, None, 404),
+            ('/orders', self.employee_token, {'items': [{'product_id': 1, 'quantity': 1}]}, 403),
+            ('/orders', self.token, {'items': []}, 422),
+        ]
+        for path, token, body, expected in cases:
+            with self.subTest(path=path, status=expected):
+                headers = {} if token is None else {'Authorization': 'Bearer ' + token}
+                data = None
+                if body is not None:
+                    headers['Content-Type'] = 'application/json'
+                    data = json.dumps(body).encode()
+                request = Request(self.url + path, data=data, headers=headers)
+                try:
+                    response = urlopen(request, timeout=2)
+                except HTTPError as error:
+                    response = error
+                with response:
+                    self.assertEqual(response.status, expected)
+                    self.assertEqual(response.headers.get('X-Content-Type-Options'), 'nosniff')
+                    self.assertIn('application/json', response.headers.get('Content-Type', ''))
+
     def create_valid_order(self):
         status, order = self.request('/orders', {'items': [{'product_id': 1, 'quantity': 2}]})
         self.assertEqual(status, 201)
