@@ -24,7 +24,7 @@ services:
     environment:
       ZAP_AUTH_HEADER: Authorization
       ZAP_AUTH_HEADER_VALUE: ${DAST_AUTH_HEADER:-}
-      ZAP_AUTH_HEADER_SITE: "api:8000"
+      ZAP_AUTH_HEADER_SITE: "api"
     volumes:
       - "${DAST_SCAN_DIR:?Set DAST_SCAN_DIR}:/zap/wrk:rw"
     working_dir: /zap/wrk
