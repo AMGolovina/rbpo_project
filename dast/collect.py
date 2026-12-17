@@ -11,6 +11,7 @@ import re
 import secrets
 import subprocess
 import sys
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.error import HTTPError
@@ -21,6 +22,24 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def now():
     return datetime.now(timezone.utc).isoformat()
+
+
+def sanitize_artifacts(target, redact):
+    # ZAP owns its reports. Replace through the writable evidence directory
+    # instead of opening the container-owned report for writing.
+    for path in target.rglob('*'):
+        if path.is_file() and path.suffix in ('.json', '.yaml', '.log', '.txt', '.html'):
+            content = redact(path.read_text(encoding='utf-8', errors='replace'))
+            temporary = None
+            try:
+                with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8',
+                                                 dir=path.parent, delete=False) as handle:
+                    temporary = Path(handle.name)
+                    handle.write(content)
+                temporary.replace(path)
+            finally:
+                if temporary is not None and temporary.exists():
+                    temporary.unlink()
 
 
 def make_plan(role, owner_id, employee_id):
@@ -98,6 +117,7 @@ def collect(args):
         return content.strip()
 
     manual = []
+    checks_passed = False
 
     def http(label, path, expected, token=None, body=None, method=None):
         headers = {}
@@ -223,7 +243,7 @@ with response:
             json.loads(report.read_text(encoding='utf-8-sig'))
         check(http('ZAP employee transition confirmed', f"/orders/{zap_order['id']}", 200, a)['status'] == 'completed', 'ZAP state transition not confirmed')
         check(http('owner fixture unchanged after ZAP', f'/orders/{oid}', 200, a) == order, 'Owner fixture changed')
-        manifest['complete'] = True
+        checks_passed = True
         manifest['interpretation'] = 'Execution and selected assertions passed. Human triage and release decision are not performed.'
     except Exception as error:
         manifest['error'] = redact(str(error))
@@ -234,9 +254,14 @@ with response:
         except Exception as error:
             manifest['cleanup_error'] = str(error)
         # Reports may contain authenticated request headers. Publish only the redacted copies.
-        for path in target.rglob('*'):
-            if path.is_file() and path.suffix in ('.json', '.yaml', '.log', '.txt', '.html'):
-                path.write_text(redact(path.read_text(encoding='utf-8', errors='replace')), encoding='utf-8')
+        try:
+            sanitize_artifacts(target, redact)
+        except Exception as error:
+            manifest['complete'] = False
+            manifest['error'] = 'Artifact sanitization failed: ' + redact(str(error))
+            save()
+            raise
+        manifest['complete'] = checks_passed
         manifest['finished_utc'] = now()
         manifest['artifact_sha256'] = {p.relative_to(target).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
                                       for p in target.rglob('*') if p.is_file() and p.name != 'run-info.json'}
